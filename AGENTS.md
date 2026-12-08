@@ -1,11 +1,12 @@
 # Project Guidelines
 
-This project ships a Figma plugin. Keep changes practical and avoid splitting files only to reduce line count.
+This project ships a Figma plugin. Keep changes practical; put new UI features in `src/ui/app/` modules instead of growing `src/ui/app.js`.
 
 ## Source Map
 
 - `src/plugin/`: Figma main-thread code. Put Figma API calls, node creation, import validation, and import positioning here.
-- `src/ui/app.js`: UI bootstrap and workflow orchestration. It may stay large when a flow is only used once.
+- `src/ui/app.js`: UI entry and workflow orchestration. It is bundled by Vite, so it may use `import`; keep it thin and move features into `src/ui/app/`.
+- `src/ui/app/`: ES module features bundled into `dist/ui-app.js` (for example `slice-editor.js`). Pass DOM/state dependencies in explicitly via the factory argument.
 - `src/ui/api/`: Browser-side API wrappers, provider config helpers, storage, and workspace draft calls.
 - `src/ui/state/`: Reusable UI state rules and state transitions.
 - `src/ui/services/`: Reusable business logic that does not belong to a single DOM view.

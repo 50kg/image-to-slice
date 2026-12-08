@@ -7,7 +7,7 @@ const {
 } = require("../../src/server/services/fast-editable-html");
 
 test("editable HTML prompt preserves the proven 55db12d fast-mode contract", () => {
-  const serverSource = fs.readFileSync("server.js", "utf8");
+  const serverSource = fs.readFileSync("server.js", "utf8").replace(/\r\n/g, "\n");
   const promptSource = serverSource.match(/function buildEditableDesignH5Prompt\([\s\S]*?\n}\n\nfunction extractHtmlDocument/)?.[0] || "";
 
   assert.match(promptSource, /Highest priority:/);

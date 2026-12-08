@@ -17,6 +17,10 @@ const {
 const {
   createManualModeRuntime
 } = require("./manual-mode-runtime");
+const {
+  bindFigmaSelectionImportState,
+  createFigmaSelectionImportRuntime
+} = require("./figma-selection-import");
 
 figma.showUI(__html__, { width: DEFAULT_UI_WINDOW.width, height: DEFAULT_UI_WINDOW.height, themeColors: true });
 
@@ -39,6 +43,14 @@ const manualModeRuntime = createManualModeRuntime({
   atob: typeof atob === "function" ? atob : undefined,
   postMessage: uiRuntime.safePostMessage
 });
+const figmaSelectionImportRuntime = createFigmaSelectionImportRuntime({
+  figmaApi: figma,
+  postMessage: uiRuntime.safePostMessage
+});
+const publishFigmaSelectionImportState = bindFigmaSelectionImportState({
+  figmaApi: figma,
+  postMessage: uiRuntime.safePostMessage
+});
 
 uiRuntime.restoreUiWindowState().catch((error) => {
   uiRuntime.notifyRecoverableError("窗口状态恢复失败", error);
@@ -47,6 +59,7 @@ uiRuntime.restoreUiWindowState().catch((error) => {
 figma.ui.onmessage = async (message) => {
   if (await screenImportRuntime.handle(message)) return;
   if (await manualModeRuntime.handle(message)) return;
+  if (await figmaSelectionImportRuntime.handle(message)) return;
 
   try {
     if (message.type === "export-selected-figma-frame-html") {
@@ -59,6 +72,10 @@ figma.ui.onmessage = async (message) => {
 
     if (message.type === "request-figma-frame-export-selection-state") {
       publishFigmaFrameExportSelectionState();
+    }
+
+    if (message.type === "request-figma-selection-import-state") {
+      publishFigmaSelectionImportState();
     }
 
     if (message.type === "show-notification") {

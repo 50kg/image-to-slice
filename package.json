@@ -5,12 +5,13 @@
   "scripts": {
     "api": "node server.js",
     "build": "npm run build:ui && npm run build:plugin-main && npm run build:figma-sim",
-    "build:ui": "node scripts/build-ui-html.js",
+    "build:ui": "vite build --config vite.ui.config.js && node scripts/build-ui-html.js",
     "build:plugin-main": "vite build --config vite.plugin-main.config.js",
     "build:figma-sim": "vite build --config vite.figma-sim.config.js",
-    "preview": "python3 -m http.server 4173 --bind 127.0.0.1",
-    "unit": "node --test \"tests/**/*.test.js\"",
-    "test": "npm run unit && node --check server.js && node --check dist/code.js && node --check dist/figma-sim.js && node --check src/plugin/main.js && node --check vite.plugin-main.config.js && node --check vite.figma-sim.config.js"
+    "preview": "node scripts/preview-server.js",
+    "deploy": "node scripts/deploy.js",
+    "unit": "node --test tests",
+    "test": "npm run unit && node --check server.js && node --check dist/code.js && node --check dist/figma-sim.js && node --check src/plugin/main.js && node --check vite.plugin-main.config.js && node --check vite.figma-sim.config.js && node --check vite.ui.config.js && node --check scripts/deploy.js && node --check scripts/preview-server.js"
   },
   "engines": {
     "node": ">=20.19.0"

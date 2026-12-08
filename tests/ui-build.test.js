@@ -1,12 +1,15 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
 
 const {
   APP_SCRIPT_PLACEHOLDER,
   CAPTURE_RUNTIME_PLACEHOLDER,
+  DEFAULT_APP_BUNDLE_PATH,
   DEFAULT_APP_SCRIPT_PATHS,
   DEFAULT_CAPTURE_RUNTIME_PATHS,
+  DEFAULT_HELPER_SCRIPT_PATHS,
   DEFAULT_VENDOR_SCRIPT_PATHS,
   STYLE_PLACEHOLDER,
   VENDOR_SCRIPT_PLACEHOLDER,
@@ -14,12 +17,26 @@ const {
   buildUiHtmlFile
 } = require("../scripts/build-ui-html");
 
+const UI_APP_DIR = path.join("src", "ui", "app");
+const UI_APP_ENTRY = path.join("src", "ui", "app.js");
+
+function readUiAppSources() {
+  const sources = [fs.readFileSync(UI_APP_ENTRY, "utf8")];
+  for (const fileName of fs.readdirSync(UI_APP_DIR).filter((name) => name.endsWith(".js")).sort()) {
+    sources.push(fs.readFileSync(path.join(UI_APP_DIR, fileName), "utf8"));
+  }
+  return sources.join("\n");
+}
+
+function normalizePath(filePath) {
+  return String(filePath).split(path.sep).join("/");
+}
+
 test("inlined app functions do not shadow shared module functions", () => {
-  const sharedSources = DEFAULT_APP_SCRIPT_PATHS
-    .filter((filePath) => filePath !== "src/ui/app.js")
+  const sharedSources = DEFAULT_HELPER_SCRIPT_PATHS
     .map((filePath) => fs.readFileSync(filePath, "utf8"))
     .join("\n");
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const sharedNames = new Set([...sharedSources.matchAll(/^(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(/gm)].map((match) => match[1]));
   const appNames = new Set([...appSource.matchAll(/^\s+(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(/gm)].map((match) => match[1]));
 
@@ -103,29 +120,34 @@ test("buildUiHtmlFile rejects missing required app sources and placeholders", ()
 });
 
 test("default UI build paths keep vendor scripts before app bootstrap", () => {
-  assert.deepEqual(DEFAULT_CAPTURE_RUNTIME_PATHS, ["src/vendor/figma-capture.js"]);
-  assert.deepEqual(DEFAULT_VENDOR_SCRIPT_PATHS, ["src/vendor/imagetracer.js"]);
-  assert.equal(DEFAULT_APP_SCRIPT_PATHS.at(-1), "src/ui/app.js");
-  assert.ok(DEFAULT_APP_SCRIPT_PATHS.includes("src/ui/api/backend-client.js"));
-  assert.ok(DEFAULT_APP_SCRIPT_PATHS.includes("src/ui/services/web-to-figma-utils.js"));
-  assert.ok(DEFAULT_APP_SCRIPT_PATHS.includes("src/ui/api/model-config.js"));
-  assert.ok(DEFAULT_APP_SCRIPT_PATHS.includes("src/ui/renderers/model-settings.js"));
-  assert.equal(DEFAULT_APP_SCRIPT_PATHS.includes("src/ui/api/provider-config.js"), false);
-  assert.equal(DEFAULT_APP_SCRIPT_PATHS.includes("src/ui/renderers/provider-settings.js"), false);
+  assert.deepEqual(DEFAULT_CAPTURE_RUNTIME_PATHS.map(normalizePath), ["src/vendor/figma-capture.js"]);
+  assert.deepEqual(DEFAULT_VENDOR_SCRIPT_PATHS.map(normalizePath), ["src/vendor/imagetracer.js"]);
+  assert.equal(normalizePath(DEFAULT_APP_BUNDLE_PATH), "dist/ui-app.js");
+  assert.equal(DEFAULT_APP_SCRIPT_PATHS.at(-1), DEFAULT_APP_BUNDLE_PATH);
+  const helperPaths = DEFAULT_HELPER_SCRIPT_PATHS.map(normalizePath);
+  assert.ok(helperPaths.includes("src/ui/api/backend-client.js"));
+  assert.ok(helperPaths.includes("src/ui/services/web-to-figma-utils.js"));
+  assert.ok(helperPaths.includes("src/ui/api/model-config.js"));
+  assert.ok(helperPaths.includes("src/ui/renderers/model-settings.js"));
+  assert.equal(helperPaths.includes("src/ui/api/provider-config.js"), false);
+  assert.equal(helperPaths.includes("src/ui/renderers/provider-settings.js"), false);
 });
 
 test("shared AI image dimension validation is inlined before the UI bootstrap", () => {
-  const validatorPath = "src/core/ai-image-dimensions.js";
-  const appPath = "src/ui/app.js";
+  const helperPaths = DEFAULT_HELPER_SCRIPT_PATHS.map(normalizePath);
+  const validatorIndex = helperPaths.indexOf("src/core/ai-image-dimensions.js");
+  const viewportIndex = helperPaths.indexOf("src/ui/services/canvas-viewport.js");
 
-  assert.ok(DEFAULT_APP_SCRIPT_PATHS.includes(validatorPath));
-  assert.ok(DEFAULT_APP_SCRIPT_PATHS.indexOf(validatorPath) < DEFAULT_APP_SCRIPT_PATHS.indexOf(appPath));
-  assert.ok(DEFAULT_APP_SCRIPT_PATHS.includes("src/ui/services/canvas-viewport.js"));
-  assert.ok(DEFAULT_APP_SCRIPT_PATHS.indexOf("src/ui/services/canvas-viewport.js") < DEFAULT_APP_SCRIPT_PATHS.indexOf(appPath));
+  assert.ok(validatorIndex >= 0);
+  assert.ok(viewportIndex >= 0);
+  assert.ok(validatorIndex < helperPaths.length);
+  assert.ok(viewportIndex < helperPaths.length);
+  assert.equal(helperPaths.includes("src/ui/app.js"), false);
+  assert.equal(DEFAULT_APP_SCRIPT_PATHS.at(-1), DEFAULT_APP_BUNDLE_PATH);
 });
 
 test("AI layer import exposes one button and one reconstruction endpoint", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const template = fs.readFileSync("src/ui/ui.template.html", "utf8");
 
   assert.equal((template.match(/id="placeAiLayers"/g) || []).length, 1);
@@ -136,7 +158,7 @@ test("AI layer import exposes one button and one reconstruction endpoint", () =>
 });
 
 test("locked inspector selection uses a distinct light red highlight", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
 
   assert.match(appSource, /classList\.toggle\(\s*"selection-locked",\s*htmlPreviewInspectorSelectionLocked/);
@@ -145,7 +167,7 @@ test("locked inspector selection uses a distinct light red highlight", () => {
 });
 
 test("AI layer preview does not delete generated elements based on slice overlap", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const inspectorSource = fs.readFileSync("src/ui/services/html-preview-inspector.js", "utf8");
 
   assert.doesNotMatch(appSource, /removeGeneratedElementsCoveredByReferenceAssets/);
@@ -153,7 +175,7 @@ test("AI layer preview does not delete generated elements based on slice overlap
 });
 
 test("AI slice detection does not run PNG audit or audit expansion", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.doesNotMatch(appSource, /auditAiSlicePng/);
   assert.doesNotMatch(appSource, /expandSlicePlacementForAudit/);
@@ -161,7 +183,7 @@ test("AI slice detection does not run PNG audit or audit expansion", () => {
 });
 
 test("AI decomposition is the single entry for ordinary slices and background restoration", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const template = fs.readFileSync("src/ui/ui.template.html", "utf8");
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
 
@@ -234,7 +256,7 @@ test("AI decomposition is the single entry for ordinary slices and background re
 });
 
 test("slice canvas fit uses an explicit scroll sizer and centered controller placement", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
   const renderSource = appSource.slice(
     appSource.indexOf("function renderActiveResult("),
@@ -259,13 +281,13 @@ test("slice canvas fills the remaining workspace before fitting the whole image"
 });
 
 test("startup gate stays visible until health and config both load successfully", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const startupSource = appSource.slice(
     appSource.indexOf("async function initializeLocalService()"),
     appSource.indexOf("async function offerWorkspaceDraftRestore()")
   );
   const healthCheckIndex = startupSource.indexOf("await fetchAppWithTimeout");
-  const configLoadIndex = startupSource.indexOf("await loadApiConfigFromBackend(true)");
+  const configLoadIndex = startupSource.indexOf("await modelSettings.load(true)");
   const gateHideIndex = startupSource.indexOf("startupGate.hidden = true");
 
   assert.doesNotMatch(startupSource, /startupFallback/);
@@ -285,7 +307,7 @@ test("local API exposes the health endpoint used by the startup gate", () => {
 });
 
 test("slice processing actions use shared reversible state transitions", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /applySliceTransparencyResult\(asset,\s*\{\s*dataUrl:\s*transparentDataUrl,\s*ai:\s*false\s*\}\)/);
   assert.match(appSource, /applySliceTransparencyResult\(asset,\s*\{\s*dataUrl:\s*transparentDataUrl,\s*ai:\s*true\s*\}\)/);
@@ -297,7 +319,7 @@ test("slice processing actions use shared reversible state transitions", () => {
 });
 
 test("stale AI layer preview calibrates only assets referenced by cached HTML", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const openPreviewSource = appSource.slice(
     appSource.indexOf("function openHtmlPreview("),
     appSource.indexOf("function getHtmlPreviewSourceSize(")
@@ -328,7 +350,7 @@ test("stale AI layer preview calibrates only assets referenced by cached HTML", 
 });
 
 test("AI decomposition review exposes task navigation and only expands the active background", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /getBackgroundDecompositionNavigation\(backgroundDecompositionReview\)/);
   assert.match(appSource, /data-decomposition-previous/);
@@ -343,7 +365,7 @@ test("AI decomposition review exposes task navigation and only expands the activ
 });
 
 test("AI decomposition generation copy reflects real repair jobs", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /const regionCount = jobs\.reduce/);
   assert.match(appSource, /没有可生成的完整背景/);
@@ -367,7 +389,7 @@ test("AI decomposition task list visually separates navigation, active details, 
 });
 
 test("AI layer import always reuses fixed-size vendor capture", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /captureHtmlPreviewWithWebToFigma\(doc\)/);
   assert.match(appSource, /mapWebToFigmaCaptureToEditableManifest\(capture, \{ fixedSize: true \}\)/);
@@ -383,7 +405,7 @@ test("AI layer import always reuses fixed-size vendor capture", () => {
 });
 
 test("AI layer preview waits for nested asset calibration before actions", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /let htmlPreviewReadyPromise = Promise\.resolve\(\)/);
   assert.match(appSource, /async function calibrateHtmlPreviewReferenceAssets/);
@@ -405,7 +427,7 @@ test("AI layer preview waits for nested asset calibration before actions", () =>
 });
 
 test("AI layer capture waits for the calibrated screen document", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(
     appSource,
@@ -427,7 +449,7 @@ test("AI layer capture waits for the calibrated screen document", () => {
 
 test("AI layer import exposes a session-only high-fidelity capture setting", () => {
   const templateSource = fs.readFileSync("src/ui/ui.template.html", "utf8");
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
 
   assert.match(templateSource, /id="htmlPreviewImportSettings"/);
@@ -472,7 +494,7 @@ test("AI layer import exposes a session-only high-fidelity capture setting", () 
 });
 
 test("AI layer import selects one capture provider before the shared fixed-size map", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const playwrightProviderSource = appSource.match(
     /async function captureHtmlPreviewWithPlaywright[\s\S]*?\n      async function ensureWebToFigmaCaptureRuntime/
   )?.[0] || "";
@@ -501,7 +523,7 @@ test("AI layer import selects one capture provider before the shared fixed-size 
 });
 
 test("editable HTML download preserves the preview DOM and externalizes runtime files", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const downloadSource = appSource.match(
     /async function downloadEditableHtmlZip\(\)[\s\S]*?\n      async function importHtmlPreviewToFigma/
   )?.[0] || "";
@@ -518,7 +540,7 @@ test("editable HTML download preserves the preview DOM and externalizes runtime 
 });
 
 test("AI layer import capture paths do not truncate node definitions", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.doesNotMatch(appSource, /nodes\.length\s*>=\s*260/);
   assert.doesNotMatch(appSource, /querySelectorAll\("\*"\)\]\.slice\(0,\s*260\)/);
@@ -527,7 +549,7 @@ test("AI layer import capture paths do not truncate node definitions", () => {
 });
 
 test("editable Figma import reports batch progress and partial success", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const pluginSource = [
     fs.readFileSync("src/plugin/main.js", "utf8"),
     fs.readFileSync("src/plugin/screen-import-runtime.js", "utf8"),
@@ -550,7 +572,7 @@ test("editable Figma import reports batch progress and partial success", () => {
 });
 
 test("fast capture maps CSS polygon backgrounds to SVG instead of rounded rectangles", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /createCssClipPathSvg\(/);
   assert.match(appSource, /style\.clipPath \|\| style\["clip-path"\]/);
@@ -558,7 +580,7 @@ test("fast capture maps CSS polygon backgrounds to SVG instead of rounded rectan
 });
 
 test("border-only captured shapes stay transparent instead of receiving a white fallback", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.doesNotMatch(appSource, /fill:\s*background\s*\|\|\s*"#FFFFFF"/);
   assert.equal(
@@ -589,9 +611,9 @@ test("Figma HTML export is a collapsed-only action with compact copy", () => {
 });
 
 test("UI bootstrap ignores a persisted collapsed flag when reopening the plugin", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const initSource = appSource.match(
-    /function initUiWindowState\(\)\s*\{[\s\S]*?\n      \}\n\n      function applyHostWindowState/
+    /function initUiWindowState\(\)\s*\{[\s\S]*?\n {2,6}\}\n\n {2,6}function applyHostWindowState/
   )?.[0] || "";
 
   assert.match(initSource, /setUiCollapsed\(false,\s*false\)/);
@@ -599,7 +621,7 @@ test("UI bootstrap ignores a persisted collapsed flag when reopening the plugin"
 });
 
 test("active slice overlay renders four independent inner radius handles", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
 
   assert.match(appSource, /data-slice-radius-handle/);
@@ -616,17 +638,17 @@ test("active slice overlay renders four independent inner radius handles", () =>
 });
 
 test("slice image editor previews the asset's non-destructive radius", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
-  const openEditorSource = appSource.match(
-    /async function openSliceImagePreview\([\s\S]*?\n      function finishCloseSliceImageEditor/
+  const editorSource = fs.readFileSync(path.join(UI_APP_DIR, "slice-editor.js"), "utf8");
+  const openEditorSource = editorSource.match(
+    /async function open\([\s\S]*?\n  function finishClose/
   )?.[0] || "";
 
   assert.match(openEditorSource, /getSliceRadiusCssValue/);
-  assert.match(openEditorSource, /sliceImageEditorStage\.style\.overflow\s*=\s*"hidden"/);
+  assert.match(openEditorSource, /stage\.style\.overflow\s*=\s*"hidden"/);
 });
 
 test("AI decomposition backgrounds expose four corner radii and pass them to generated assets", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
 
   assert.match(appSource, /data-decomposition-corner-radius=/);
@@ -639,7 +661,7 @@ test("AI decomposition backgrounds expose four corner radii and pass them to gen
 });
 
 test("AI decomposition labels stay outside both background and overlay boxes", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
 
   assert.match(appSource, /getDecompositionLabelAlignmentClass/);
@@ -653,12 +675,12 @@ test("AI decomposition labels stay outside both background and overlay boxes", (
 });
 
 test("AI decomposition drag applies the final pointer sample and repaints only the canvas while moving", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const moveSource = appSource.match(
-    /function moveBackgroundDecompositionDrag\(event\)[\s\S]*?\n      function endBackgroundDecompositionDrag\(/
+    /function moveBackgroundDecompositionDrag\(event\)[\s\S]*?\n\s*function endBackgroundDecompositionDrag\(/
   )?.[0] || "";
   const endSource = appSource.match(
-    /function endBackgroundDecompositionDrag\(event\)[\s\S]*?\n      async function generateBackgroundDecompositionAssets\(/
+    /function endBackgroundDecompositionDrag\(event\)[\s\S]*?\n\s*async function generateBackgroundDecompositionAssets\(/
   )?.[0] || "";
 
   assert.match(
@@ -675,10 +697,10 @@ test("AI decomposition drag applies the final pointer sample and repaints only t
 });
 
 test("slice canvas owns keyboard focus and handles additive selection on pointer down", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
   const bindSliceLayerSource = appSource.match(
-    /function bindSliceLayer\([\s\S]*?\n      function renderSliceOverlay\(/
+    /function bindSliceLayer\([\s\S]*?\n {2,6}function renderSliceOverlay\(/
   )?.[0] || "";
 
   assert.match(bindSliceLayerSource, /layer\.tabIndex = -1/);
@@ -689,9 +711,9 @@ test("slice canvas owns keyboard focus and handles additive selection on pointer
 });
 
 test("slice edits apply the pointer-up position before releasing capture", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const bindSliceLayerSource = appSource.match(
-    /function bindSliceLayer\([\s\S]*?\n      function renderSliceOverlay\(/
+    /function bindSliceLayer\([\s\S]*?\n {2,6}function renderSliceOverlay\(/
   )?.[0] || "";
 
   assert.match(bindSliceLayerSource, /function applySlicePointerEdit\(event\)/);
@@ -706,7 +728,7 @@ test("slice edits apply the pointer-up position before releasing capture", () =>
 });
 
 test("keyboard delete removes the complete current slice selection without confirmation", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /removeSelectedSliceAssets\(false\)/);
   assert.match(appSource, /function removeSelectedSliceAssets\(confirmRemoval = true\)/);
@@ -714,13 +736,13 @@ test("keyboard delete removes the complete current slice selection without confi
 });
 
 test("HTML preview zoom stays outside the captured iframe document", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /htmlPreviewStage/);
   assert.match(appSource, /htmlPreviewSizer/);
   assert.match(appSource, /htmlPreviewCanvasViewport\s*=\s*createCanvasViewportController/);
   assert.match(appSource, /htmlPreviewCanvasViewport\.bindWheelTarget\(frameWindow\)/);
-  assert.match(appSource, /previewCanvasViewport\s*=\s*createCanvasViewportController/);
+  assert.match(appSource, /(?:setPreviewCanvasViewport\(createCanvasViewportController|previewCanvasViewport\s*=\s*createCanvasViewportController)/);
   assert.doesNotMatch(appSource, /function bindHtmlPreviewWheel/);
   assert.doesNotMatch(appSource, /resultGrid\.addEventListener\("wheel"/);
   assert.match(appSource, /htmlPreviewFrame\.style\.transform\s*=\s*`scale\(/);
@@ -756,7 +778,7 @@ test("HTML preview inspector is a parent-owned sibling of the preview viewport",
 
 test("AI HTML preview iframe remains able to initialize the capture runtime", () => {
   const template = fs.readFileSync("src/ui/ui.template.html", "utf8");
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const frameTag = template.match(/<iframe\b[^>]*id="htmlPreviewFrame"[^>]*>/i)?.[0] || "";
 
   assert.doesNotMatch(frameTag, /\bsandbox=/);
@@ -765,7 +787,7 @@ test("AI HTML preview iframe remains able to initialize the capture runtime", ()
 });
 
 test("HTML preview inspector reads the iframe and owns its lifecycle in the parent UI", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const template = fs.readFileSync("src/ui/ui.template.html", "utf8");
 
   assert.match(appSource, /htmlPreviewInspectorTree/);
@@ -782,13 +804,14 @@ test("HTML preview inspector reads the iframe and owns its lifecycle in the pare
   assert.match(appSource, /(?:Delete|Backspace)/);
   assert.match(appSource, /dehydrateCanonicalAssetHtml/);
   assert.match(appSource, /activeHtmlPreviewResult\.canonicalHtml\s*=/);
-  assert.match(appSource, /htmlPreviewFrame\.addEventListener\("load",[\s\S]*?initializeHtmlPreviewInspector\(\)/);
+  assert.match(appSource, /htmlPreviewFrame\.addEventListener\("load",[\s\S]*?initializeLoadedHtmlPreview\(/);
+  assert.match(appSource, /function initializeLoadedHtmlPreview\([\s\S]*?initializeHtmlPreviewInspector\(\)/);
   assert.match(appSource, /function closeHtmlPreview\([\s\S]*?resetHtmlPreviewInspector\(\)/);
   assert.doesNotMatch(appSource, /htmlPreviewFrame\.contentDocument\.(?:appendChild|insertBefore|setAttribute)/);
 });
 
 test("HTML preview inspector highlight and panel controls stay in parent view state", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /calculateInspectorHighlightRect/);
   assert.match(appSource, /function updateHtmlPreviewInspectorHighlight\(/);
@@ -803,8 +826,8 @@ test("HTML preview inspector highlight and panel controls stay in parent view st
 });
 
 test("busy dialogs do not duplicate progress in the global status toast", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
-  const setBusySource = appSource.match(/function setBusy\([\s\S]*?\n      \}/)?.[0] || "";
+  const appSource = readUiAppSources();
+  const setBusySource = appSource.match(/function setBusy\([\s\S]*?\n  \}/)?.[0] || "";
 
   assert.doesNotMatch(setBusySource, /setStatus|setActiveAiRequestStatus|showStatus/);
   assert.doesNotMatch(appSource, /window\.alert/);
@@ -820,14 +843,14 @@ test("global loading dialog is centered independently and wraps long task names"
 });
 
 test("AI transparent applies local edge removal after a provider compatibility fallback", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
-  const transparentSource = appSource.match(/async function makeSliceAiTransparent\([\s\S]*?\n      \}/)?.[0] || "";
+  const appSource = readUiAppSources();
+  const transparentSource = appSource.match(/async function makeSliceAiTransparent\([\s\S]*?\n  \}/)?.[0] || "";
 
   assert.match(transparentSource, /result\.requiresLocalTransparency\s*\?\s*await removeEdgeBackground\(image\.dataUrl\)/);
 });
 
 test("editable preview failures stay raw and only appear in the loading dialog", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const serverSource = fs.readFileSync("server.js", "utf8");
   const fastServiceSource = fs.readFileSync("src/server/services/fast-editable-html.js", "utf8");
   const previewErrorSource = appSource.match(/function showEditablePreviewLoadingError\([\s\S]*?\n      \}/)?.[0] || "";
@@ -842,7 +865,7 @@ test("editable preview failures stay raw and only appear in the loading dialog",
 test("editable preview failure state is explicit and offers retry without loading lock", () => {
   const template = fs.readFileSync("src/ui/ui.template.html", "utf8");
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(template, /id="editablePreviewLoadingTitle"[^>]*>正在AI图层导入<\/strong>/);
   assert.match(template, /id="editablePreviewRetry"/);
@@ -855,7 +878,7 @@ test("editable preview failure state is explicit and offers retry without loadin
 
 test("model settings expose two purposes, OpenAI-compatible fields, and one unified test action", () => {
   const template = fs.readFileSync("src/ui/ui.template.html", "utf8");
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const rendererSource = fs.readFileSync("src/ui/renderers/model-settings.js", "utf8");
   const serverSource = fs.readFileSync("server.js", "utf8");
 
@@ -879,7 +902,7 @@ test("model settings expose two purposes, OpenAI-compatible fields, and one unif
 
 test("model settings combine routing and API management on one page with a modal editor", () => {
   const template = fs.readFileSync("src/ui/ui.template.html", "utf8");
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
 
   assert.doesNotMatch(template, /modelSettingsTabRouting|modelSettingsTabApi|modelSettingsRoutingView|modelSettingsApiView/);
@@ -907,12 +930,12 @@ test("model settings combine routing and API management on one page with a modal
   assert.match(template, /name="modelConfigPurpose"[\s\S]*value="vision"/);
   assert.match(template, /name="modelConfigPurpose"[\s\S]*value="image"/);
   assert.doesNotMatch(appSource, /syncModelConfigTaskExclusivity/);
-  assert.match(appSource, /clearTransientModelConfigTestResults\(\);\s*renderModelSettings\(\)/);
+  assert.match(appSource, /modelSettings\.clearTransientTestResults\(\);\s*modelSettings\.render\(\)/);
   assert.doesNotMatch(`${template}\n${appSource}`, /data-model-config-duplicate|duplicateModelConfig/);
 });
 
 test("model route pickers save on click and support closing and keyboard navigation", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.doesNotMatch(appSource, /taskRoutingView\.addEventListener\("change"/);
   assert.match(appSource, /taskRoutingView\.addEventListener\("click"[\s\S]*data-route-picker-trigger/);
@@ -926,7 +949,7 @@ test("model route pickers save on click and support closing and keyboard navigat
 });
 
 test("model editor uses purpose defaults and routes newly created APIs immediately", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(appSource, /getModelPurposeDefaults\("vision"\)/);
   assert.match(appSource, /getPurposeSwitchModelValue\(/);
@@ -936,7 +959,7 @@ test("model editor uses purpose defaults and routes newly created APIs immediate
 });
 
 test("model settings reopen without stale status and use clear active-state styling", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
   const rendererSource = fs.readFileSync("src/ui/renderers/model-settings.js", "utf8");
 
@@ -974,27 +997,28 @@ test("model settings reopen without stale status and use clear active-state styl
 });
 
 test("AI inpaint results stay ordinary assets without an activation interaction", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
   const styles = fs.readFileSync("src/ui/styles.css", "utf8");
 
   assert.doesNotMatch(appSource, /data-activate-inpaint-variant/);
   assert.doesNotMatch(appSource, /getEffectiveSliceAssets/);
   assert.doesNotMatch(styles, /\.cut-item\.inpaint-alternative/);
-  assert.match(appSource, /const visibleAssets = repairPreviewActive \? \[\] : assets\.filter/);
+  assert.match(appSource, /const visibleAssets = getRepairPreviewActive\(\) \? \[\] : assets\.filter/);
 });
 
 test("all three AI inpaint workflows retain raw and locally composited candidates without local color correction", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
+  const editorSource = fs.readFileSync(path.join(UI_APP_DIR, "slice-editor.js"), "utf8");
 
   assert.match(appSource, /function installAiInpaintResultPair\(/);
   assert.match(appSource, /async function makeSliceAiComplete[\s\S]*?installAiInpaintResultPair\(/);
   assert.match(appSource, /async function generateBackgroundDecompositionAssets[\s\S]*?createAiInpaintResultPair\(/);
-  assert.match(appSource, /pendingAiInpaintRawFullDataUrl/);
-  assert.doesNotMatch(appSource, /pendingAiInpaintCorrectedFullDataUrl/);
-  assert.doesNotMatch(appSource, /colorCorrectAiInpaintResult/);
-  assert.match(appSource, /async function saveSliceImageEditor[\s\S]*?installAiInpaintResultPair/);
-  assert.match(appSource, /function buildSliceImageEditorCompletePrompt[\s\S]*?white balance, color temperature, tint, exposure, gamma, contrast, saturation, black point, and white point/);
-  assert.match(appSource, /selectedSliceIds\.add\(pair\.composite\.id\)/);
+  assert.match(editorSource, /pendingAiInpaintRawFullDataUrl/);
+  assert.doesNotMatch(editorSource, /pendingAiInpaintCorrectedFullDataUrl/);
+  assert.doesNotMatch(editorSource, /colorCorrectAiInpaintResult/);
+  assert.match(editorSource, /async function save\([\s\S]*?installAiInpaintResultPair\(/);
+  assert.match(editorSource, /function buildCompletePrompt[\s\S]*?white balance, color temperature, tint, exposure, gamma, contrast, saturation, black point, and white point/);
+  assert.match(appSource, /addSelectedSliceId\(pair\.composite\.id\)/);
 });
 
 test("Figma generation errors notify natively only when UI posting fails", () => {
@@ -1004,12 +1028,23 @@ test("Figma generation errors notify natively only when UI posting fails", () =>
   assert.match(mainSource, /if \(!errorPosted\)\s*\{\s*figma\.notify/);
 });
 
+test("Figma selection import loads every selected image as a switchable result", () => {
+  const appSource = readUiAppSources();
+  const template = fs.readFileSync("src/ui/ui.template.html", "utf8");
+
+  assert.match(appSource, /async function applyLocalImageFiles\(files\)/);
+  assert.match(appSource, /resultGrid\.classList\.toggle\("multi-result"/);
+  assert.match(appSource, /className = `result-switcher-item/);
+  assert.match(template, /id="localImage"[^>]*multiple/);
+  assert.doesNotMatch(appSource, /其余 \$\{images\.length - 1\} 张暂未处理/);
+});
+
 test("UI reliability guards recover queued work and keep concurrent operations isolated", () => {
-  const appSource = fs.readFileSync("src/ui/app.js", "utf8");
+  const appSource = readUiAppSources();
 
   assert.match(
     appSource,
-    /workspaceDraftWritePromise = workspaceDraftWritePromise\s*\.catch\(\(\) => \{\}\)\s*\.then\(\(\) => persistActiveWorkspaceDraft\(snapshot\)\)/
+    /writePromise = writePromise\s*\.catch\(\(\) => \{\}\)\s*\.then\(\(\) => persistActiveWorkspaceDraft\(snapshot\)\)/
   );
   assert.match(appSource, /updateSliceAssetCrop\(activeSliceId\)\s*\.then\([^;]+\)\s*\.catch\(/);
   assert.match(appSource, /function releaseBusyIfIdle\(\)/);

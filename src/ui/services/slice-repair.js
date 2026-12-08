@@ -13,8 +13,17 @@ const {
   toRgb
 };
 
+function loadSliceRepairImage(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("结果图加载失败"));
+    image.src = dataUrl;
+  });
+}
+
 async function createSliceRepairPatch(dataUrl, placement) {
-  const source = await loadImageElement(dataUrl);
+  const source = await loadSliceRepairImage(dataUrl);
   const patchWidth = Math.max(1, Math.round(placement.width));
   const patchHeight = Math.max(1, Math.round(placement.height));
   const canvas = document.createElement("canvas");

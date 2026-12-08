@@ -149,7 +149,8 @@
               <button id="generate" class="generate" type="button">AI生图</button>
               <span class="generate-or">或</span>
               <button id="uploadLocal" class="generate secondary" type="button">本地图片</button>
-              <input id="localImage" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+              <button id="importFigmaSelection" class="generate secondary generate-full" type="button" hidden title="把当前 Figma 选中的图层或画板导入工作台">Figma 选区导入</button>
+              <input id="localImage" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden />
             </div>
           </div>
 
@@ -169,9 +170,11 @@
             <div id="cutGrid" class="cut-grid"></div>
           </section>
 
-          <button id="settingsTrigger" class="settings-trigger" type="button" aria-label="打开设置">设置</button>
-          <button id="newWorkTrigger" class="new-work-trigger" type="button">开始新工作</button>
-          <button id="draftsTrigger" class="drafts-trigger" type="button" hidden>切图记录</button>
+          <div class="sidebar-footer">
+            <button id="settingsTrigger" class="settings-trigger" type="button" aria-label="打开设置">设置</button>
+            <button id="newWorkTrigger" class="new-work-trigger" type="button">开始新工作</button>
+            <button id="draftsTrigger" class="drafts-trigger" type="button" hidden>切图记录</button>
+          </div>
           <section id="draftsPanel" class="drafts-panel" aria-label="切图记录">
             <div class="drafts-head">
               <strong>切图记录</strong>

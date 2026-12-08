@@ -14,7 +14,7 @@ const DEFAULT_VENDOR_SCRIPT_PATHS = [
   path.join("src", "vendor", "imagetracer.js")
 ];
 
-const DEFAULT_APP_SCRIPT_PATHS = [
+const DEFAULT_HELPER_SCRIPT_PATHS = [
   // Shared UI helpers and pure business utilities.
   path.join("src", "core", "ai-image-dimensions.js"),
   path.join("src", "core", "slice-asset-name.js"),
@@ -55,10 +55,14 @@ const DEFAULT_APP_SCRIPT_PATHS = [
 
   // DOM renderers used by app.js.
   path.join("src", "ui", "renderers", "model-settings.js"),
-  path.join("src", "ui", "renderers", "manual-mode.js"),
+  path.join("src", "ui", "renderers", "manual-mode.js")
+];
 
-  // Bootstrap and event orchestration. Keep this last.
-  path.join("src", "ui", "app.js")
+// The app entry (src/ui/app.js) and its modules are bundled by Vite first.
+const DEFAULT_APP_BUNDLE_PATH = path.join("dist", "ui-app.js");
+const DEFAULT_APP_SCRIPT_PATHS = [
+  ...DEFAULT_HELPER_SCRIPT_PATHS,
+  DEFAULT_APP_BUNDLE_PATH
 ];
 
 function buildUiHtml(templateHtml, stylesCss, appScript = "", vendorScript = "", captureRuntime = "") {
@@ -109,7 +113,10 @@ function buildUiHtmlFile({
   const stylesCss = fs.readFileSync(stylesPath, "utf8");
   const missingAppScriptPaths = appScriptPaths.filter((appScriptPath) => !fs.existsSync(appScriptPath));
   if (missingAppScriptPaths.length) {
-    throw new Error(`Missing required app script: ${missingAppScriptPaths.join(", ")}`);
+    const bundleHint = missingAppScriptPaths.includes(DEFAULT_APP_BUNDLE_PATH)
+      ? ` Run "npm run build:ui" so Vite can produce ${DEFAULT_APP_BUNDLE_PATH}.`
+      : "";
+    throw new Error(`Missing required app script: ${missingAppScriptPaths.join(", ")}.${bundleHint}`);
   }
   if (!templateHtml.includes(APP_SCRIPT_PLACEHOLDER)) {
     throw new Error(`UI template missing ${APP_SCRIPT_PLACEHOLDER}`);
@@ -133,8 +140,10 @@ if (require.main === module) {
 module.exports = {
   APP_SCRIPT_PLACEHOLDER,
   CAPTURE_RUNTIME_PLACEHOLDER,
+  DEFAULT_APP_BUNDLE_PATH,
   DEFAULT_APP_SCRIPT_PATHS,
   DEFAULT_CAPTURE_RUNTIME_PATHS,
+  DEFAULT_HELPER_SCRIPT_PATHS,
   DEFAULT_VENDOR_SCRIPT_PATHS,
   STYLE_PLACEHOLDER,
   VENDOR_SCRIPT_PLACEHOLDER,

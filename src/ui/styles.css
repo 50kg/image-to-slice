@@ -259,18 +259,6 @@ button:disabled {
   background: #ffffff;
 }
 
-.sidebar::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 92px;
-  content: "";
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0), #ffffff 42%);
-  z-index: 2;
-}
-
 .tabs {
   position: relative;
   z-index: 5;
@@ -325,9 +313,7 @@ body.manual-mode .manual-mode-panel {
 body.manual-mode .sidebar > .tabs,
 body.manual-mode .sidebar > .controls,
 body.manual-mode .sidebar > .cut-section,
-body.manual-mode .sidebar > .settings-trigger,
-body.manual-mode .sidebar > .new-work-trigger,
-body.manual-mode .sidebar > .drafts-trigger,
+body.manual-mode .sidebar > .sidebar-footer,
 body.manual-mode .topbar-actions > .import-actions,
 body.manual-mode .topbar-actions > .import-action-group.ai,
 body.manual-mode #previewZoomControls {
@@ -448,7 +434,7 @@ body.manual-mode #previewZoomControls {
   gap: 13px;
   max-height: 100%;
   overflow-y: auto;
-  padding: 16px 22px 106px;
+  padding: 16px 22px 16px;
 }
 
 .sidebar.image-mode .controls {
@@ -461,12 +447,37 @@ body.manual-mode #previewZoomControls {
   display: none;
 }
 
+/* The sidebar is a vertical flow: scrollable content, then a variable-height
+   footer. Content therefore ends above the footer instead of scrolling behind
+   the 设置 / 切图记录 buttons. */
+body:not(.manual-mode) .sidebar {
+  display: flex;
+  flex-direction: column;
+}
+
+body:not(.manual-mode) .sidebar > .workflow-tabs,
+body:not(.manual-mode) .sidebar > .tabs,
+body:not(.manual-mode) .sidebar > .sidebar-footer {
+  flex: 0 0 auto;
+}
+
+body:not(.manual-mode) .sidebar > .controls {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+body:not(.manual-mode) .sidebar > .cut-section.open {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .sidebar.has-result .cut-section.open {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: auto;
   min-height: 0;
-  padding: 18px 16px 78px;
+  padding: 18px 16px 16px;
 }
 
 .sidebar.has-result .cut-head {
@@ -1021,6 +1032,10 @@ select {
 .generate-actions .generate {
   position: static;
   width: 100%;
+}
+
+.generate-actions .generate-full {
+  grid-column: 1 / -1;
 }
 
 .generate-or {
@@ -2590,6 +2605,60 @@ select {
   min-height: 0;
 }
 
+.result-switcher {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 0 2px 10px;
+  overflow-x: auto;
+}
+
+.result-switcher-item {
+  position: relative;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: #f2f3f7;
+  cursor: pointer;
+}
+
+.result-switcher-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  object-fit: cover;
+  user-select: none;
+}
+
+.result-switcher-item span {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: grid;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  place-items: center;
+  border-radius: 7px;
+  background: rgba(17, 19, 24, 0.72);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.result-switcher-item.active {
+  border-color: #111318;
+}
+
+.result-view.multi-result .result-card {
+  min-height: min(560px, calc(100vh - 300px));
+}
+
 .result-card {
   position: relative;
   display: grid;
@@ -3932,14 +4001,23 @@ select {
   display: none;
 }
 
+.sidebar-footer {
+  position: relative;
+  z-index: 8;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 22px 18px;
+  background: #ffffff;
+}
+
 .settings-trigger {
-  position: absolute;
-  left: 22px;
-  bottom: 18px;
   display: grid;
   place-items: center;
   width: 52px;
   height: 42px;
+  margin-right: auto;
   border: 1px solid var(--line);
   border-radius: 12px;
   color: #111318;
@@ -3947,13 +4025,9 @@ select {
   font-size: 11px;
   font-weight: 820;
   box-shadow: 0 10px 22px rgba(20, 24, 36, 0.08);
-  z-index: 6;
 }
 
 .drafts-trigger {
-  position: absolute;
-  right: 22px;
-  bottom: 18px;
   height: 42px;
   padding: 0 14px;
   border: 1px solid var(--line);
@@ -3963,13 +4037,9 @@ select {
   font-size: 12px;
   font-weight: 800;
   box-shadow: 0 10px 22px rgba(20, 24, 36, 0.08);
-  z-index: 6;
 }
 
 .new-work-trigger {
-  position: absolute;
-  right: 112px;
-  bottom: 18px;
   height: 42px;
   padding: 0 12px;
   border: 1px solid var(--line);
@@ -3978,7 +4048,6 @@ select {
   background: #ffffff;
   font-size: 11px;
   font-weight: 760;
-  z-index: 6;
   display: none;
 }
 
